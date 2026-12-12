@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Modération des observations</title>
+<style>
+  body{margin:0;font-family:Arial,sans-serif;background:#1e1e1e;color:#eee}
+  header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:#2b2b2b}
+  header h1{margin:0;font-size:20px;color:#ffcc00}
+  button{cursor:pointer;border:none;border-radius:8px;padding:9px 14px;font-weight:bold;color:#fff;background:#555}
+  .ok{background:#2e9e4f}.ko{background:#d33}.del{background:#444}
+  #login{max-width:320px;margin:80px auto;background:#2b2b2b;padding:24px;border-radius:12px}
+  #login input{width:100%;box-sizing:border-box;margin:6px 0 10px;padding:10px;border:none;border-radius:8px;background:#444;color:#fff}
+  #login button{width:100%;background:#ff4d4d}
+  #err{color:#ff8080;font-size:13px}
+  #app{display:none}
+  nav{display:flex;gap:8px;padding:14px 20px}
+  nav button.active{background:#ffcc00;color:#222}
+  #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;padding:0 20px 30px}
+  .card{background:#2b2b2b;border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+  .card img{width:100%;height:200px;object-fit:cover;cursor:zoom-in;background:#111}
+  .body{padding:12px;font-size:14px;flex:1}
+  .body p{margin:5px 0}
+  .body a{color:#ffcc00}
+  .actions{display:flex;gap:8px;padding:0 12px 12px}
+  .actions button{flex:1}
+  #empty{padding:30px 20px;color:#999}
+  #zoom{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:10}
+  #zoom img{max-width:95vw;max-height:95vh}
+</style>
+</head>
+<body>
+<div id="login">
+  <h2 style="margin-top:0;color:#ffcc00">Connexion admin</h2>
+  <input type="email" id="email" placeholder="Email" autocomplete="username">
+  <input type="password" id="pwd" placeholder="Mot de passe" autocomplete="current-password">
+  <button id="login-btn">Se connecter</button>
+  <p id="err"></p>
+</div>
+
+<div id="app">
+  <header><h1>Modération météo</h1><button id="logout">Déconnexion</button></header>
+  <nav id="tabs"></nav>
+  <div id="list"></div>
+  <div id="empty"></div>
+</div>
+<div id="zoom"><img alt=""></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { getFirestore, collection, onSnapshot, query, orderBy, doc, updateDoc, deleteDoc, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyC8Oo1BeFUyu3rhxQeKALo06TxQtvBvifg",
+  authDomain: "observations-86c29.firebaseapp.com",
+  projectId: "observations-86c29",
+  storageBucket: "observations-86c29.firebasestorage.app",
+  messagingSenderId: "579248122878",
+  appId: "1:579248122878:web:31e7b89407436d2716eeaf"
+});
+const db = getFirestore(app), auth = getAuth(app);
+const $ = id => document.getElementById(id);
+const EXPIRE_HOURS = 24;   // durée d'affichage d'une observation validée
+const TABS = {approved:'Publiées', rejected:'Masquées', pending:'En attente'};
+const LABELS={lever:'Lever de soleil',coucher:'Coucher de soleil',hiver:"Paysage d'hiver",givre:'Givre, gelée',ciel:'Ciel & nuages',divers:'Divers',orage:'Orage',orageFort:'Orage fort',grele:'Grêle',greleIntense:'Grêle intense',tornade:'Tornade / trombe',pluie:'Pluie',pluieIntense:'Pluie forte',inondation:'Inondation',neige:'Neige',neigeIntense:'Neige forte',verglas:'Verglas',ventFaible:'Vent modéré',ventFort:'Vent fort',brouillard:'Brouillard',brouillardGivrant:'Brouillard givrant',degats:'Dégâts'};
+let tab = 'approved', items = [], unsub = null;
+
+$('login-btn').onclick = async () => {
+  $('err').textContent = '';
+  try { await signInWithEmailAndPassword(auth, $('email').value, $('pwd').value); }
+  catch { $('err').textContent = 'Identifiants incorrects'; }
+};
+$('logout').onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, user => {
+  $('login').style.display = user ? 'none' : 'block';
+  $('app').style.display = user ? 'block' : 'none';
+  if (unsub) { unsub(); unsub = null; }
+  if (!user) return;
+  unsub = onSnapshot(query(collection(db,'observations'), orderBy('createdAt','desc')),
+    snap => { items = snap.docs.map(d => ({id:d.id, ...d.data()})); render(); },
+    err => { console.error(err); $('empty').textContent = "Accès refusé : ce compte n'est pas administrateur."; });
+});
+
+function render(){
+  const count = s => items.filter(i => i.status === s).length;
+  $('tabs').innerHTML = '';
+  for (const [k,l] of Object.entries(TABS)) {
+    if (k === 'pending' && !count(k) && tab !== 'pending') continue;
+    const b = document.createElement('button');
+    b.textContent = `${l} (${count(k)})`;
+    if (k === tab) b.className = 'active';
+    b.onclick = () => { tab = k; render(); };
+    $('tabs').appendChild(b);
+  }
+  const list = $('list'); list.innerHTML = '';
+  const shown = items.filter(i => i.status === tab);
+  $('empty').textContent = shown.length ? '' : 'Aucune observation dans cette catégorie.';
+  shown.forEach(o => list.appendChild(card(o)));
+}
+
+function el(tag, props = {}, ...kids){
+  const e = Object.assign(document.createElement(tag), props);
+  kids.forEach(k => e.append(k));
+  return e;
+}
+function line(label, value){ return el('p', {}, el('strong',{textContent:label+' : '}), value); }
+
+function card(o){
+  const img = el('img', {src:o.imageData || '', alt:'Photo'});
+  img.onclick = () => { $('zoom').querySelector('img').src = img.src; $('zoom').style.display = 'flex'; };
+  const osm = el('a', {href:`https://www.openstreetmap.org/?mlat=${o.lat}&mlon=${o.lng}#map=12/${o.lat}/${o.lng}`, target:'_blank', rel:'noopener', textContent:'Voir sur la carte'});
+  const body = el('div', {className:'body'},
+    line('Lieu', o.place || ''), line('Type', LABELS[o.type] || o.type || ''), line('Détails', o.details || ''),
+    line('Date', o.dateTime ? new Date(o.dateTime).toLocaleString('fr-FR') : ''),
+    el('p', {}, osm));
+  const actions = el('div', {className:'actions'});
+  if (o.status !== 'approved') actions.append(el('button', {className:'ok', textContent: o.status === 'rejected' ? 'Republier' : 'Accepter', onclick:() => setStatus(o.id,'approved')}));
+  if (o.status !== 'rejected') actions.append(el('button', {className:'ko', textContent: o.status === 'approved' ? 'Masquer' : 'Refuser', onclick:() => setStatus(o.id,'rejected')}));
+  actions.append(el('button', {className:'del', textContent:'🗑', title:'Supprimer définitivement', onclick:() => { if (confirm('Supprimer définitivement ?')) deleteDoc(doc(db,'observations',o.id)); }}));
+  return el('div', {className:'card'}, img, body, actions);
+}
+
+function setStatus(id, status){
+  const data = {status, reviewedAt: serverTimestamp()};
+  if (status === 'approved') data.expiresAt = Timestamp.fromDate(new Date(Date.now() + EXPIRE_HOURS*3600*1000));
+  return updateDoc(doc(db,'observations',id), data);
+}
+
+$('zoom').onclick = () => $('zoom').style.display = 'none';
+</script>
+</body>
+</html>
