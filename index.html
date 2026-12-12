@@ -50,7 +50,7 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getFirestore, collection, onSnapshot, query, orderBy, doc, updateDoc, deleteDoc, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { getFirestore, collection, onSnapshot, query, orderBy, doc, updateDoc, deleteDoc, serverTimestamp, Timestamp, limit } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
 const app = initializeApp({
@@ -63,7 +63,7 @@ const app = initializeApp({
 });
 const db = getFirestore(app), auth = getAuth(app);
 const $ = id => document.getElementById(id);
-const EXPIRE_HOURS = 24;   // durée d'affichage d'une observation validée
+// durée d'affichage sur la carte : 12 h avec photo, 5 h sans photo (voir setStatus)
 const TABS = {approved:'Publiées', rejected:'Masquées', pending:'En attente'};
 const LABELS={lever:'Lever de soleil',coucher:'Coucher de soleil',hiver:"Paysage d'hiver",givre:'Givre, gelée',ciel:'Ciel & nuages',divers:'Divers',orage:'Orage',orageFort:'Orage fort',grele:'Grêle',greleIntense:'Grêle intense',tornade:'Tornade / trombe',pluie:'Pluie',pluieIntense:'Pluie forte',inondation:'Inondation',neige:'Neige',neigeIntense:'Neige forte',verglas:'Verglas',ventFaible:'Vent modéré',ventFort:'Vent fort',brouillard:'Brouillard',brouillardGivrant:'Brouillard givrant',degats:'Dégâts'};
 let tab = 'approved', items = [], unsub = null;
@@ -80,7 +80,7 @@ onAuthStateChanged(auth, user => {
   $('app').style.display = user ? 'block' : 'none';
   if (unsub) { unsub(); unsub = null; }
   if (!user) return;
-  unsub = onSnapshot(query(collection(db,'observations'), orderBy('createdAt','desc')),
+  unsub = onSnapshot(query(collection(db,'observations'), orderBy('createdAt','desc'), limit(150)),
     snap => { items = snap.docs.map(d => ({id:d.id, ...d.data()})); render(); },
     err => { console.error(err); $('empty').textContent = "Accès refusé : ce compte n'est pas administrateur."; });
 });
@@ -116,7 +116,7 @@ function card(o){
   const body = el('div', {className:'body'},
     line('Lieu', o.place || ''), line('Type', LABELS[o.type] || o.type || ''), line('Détails', o.details || ''),
     line('Date', o.dateTime ? new Date(o.dateTime).toLocaleString('fr-FR') : ''),
-    el('p', {}, osm));
+    el('p', {}, osm), ...(o.status === 'approved' && o.expiresAt && o.expiresAt.toDate && o.expiresAt.toDate() < new Date() ? [line('Visibilité', "retirée de la carte, visible dans la galerie « Photos plus anciennes »")] : []));
   const actions = el('div', {className:'actions'});
   if (o.status !== 'approved') actions.append(el('button', {className:'ok', textContent: o.status === 'rejected' ? 'Republier' : 'Accepter', onclick:() => setStatus(o.id,'approved')}));
   if (o.status !== 'rejected') actions.append(el('button', {className:'ko', textContent: o.status === 'approved' ? 'Masquer' : 'Refuser', onclick:() => setStatus(o.id,'rejected')}));
@@ -126,7 +126,7 @@ function card(o){
 
 function setStatus(id, status){
   const data = {status, reviewedAt: serverTimestamp()};
-  if (status === 'approved') data.expiresAt = Timestamp.fromDate(new Date(Date.now() + EXPIRE_HOURS*3600*1000));
+  if (status === 'approved') { const o = items.find(i => i.id === id); data.expiresAt = Timestamp.fromDate(new Date(Date.now() + (o && o.imageData ? 12 : 5)*3600*1000)); }
   return updateDoc(doc(db,'observations',id), data);
 }
 
