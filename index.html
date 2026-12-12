@@ -110,8 +110,8 @@ function el(tag, props = {}, ...kids){
 function line(label, value){ return el('p', {}, el('strong',{textContent:label+' : '}), value); }
 
 function card(o){
-  const img = el('img', {src:o.imageData || '', alt:'Photo'});
-  img.onclick = () => { $('zoom').querySelector('img').src = img.src; $('zoom').style.display = 'flex'; };
+  const img = o.imageData ? el('img', {src:o.imageData, alt:'Photo'}) : el('div', {textContent:'Observation sans photo', style:'height:200px;display:grid;place-items:center;background:#111;color:#888;font-size:14px'});
+  img.onclick = () => { if (!o.imageData) return; $('zoom').querySelector('img').src = img.src; $('zoom').style.display = 'flex'; };
   const osm = el('a', {href:`https://www.openstreetmap.org/?mlat=${o.lat}&mlon=${o.lng}#map=12/${o.lat}/${o.lng}`, target:'_blank', rel:'noopener', textContent:'Voir sur la carte'});
   const body = el('div', {className:'body'},
     line('Lieu', o.place || ''), line('Type', LABELS[o.type] || o.type || ''), line('Détails', o.details || ''),
