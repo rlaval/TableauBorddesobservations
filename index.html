@@ -114,7 +114,7 @@ function card(o){
   img.onclick = () => { if (!o.imageData) return; $('zoom').querySelector('img').src = img.src; $('zoom').style.display = 'flex'; };
   const osm = el('a', {href:`https://www.openstreetmap.org/?mlat=${o.lat}&mlon=${o.lng}#map=12/${o.lat}/${o.lng}`, target:'_blank', rel:'noopener', textContent:'Voir sur la carte'});
   const body = el('div', {className:'body'},
-    line('Lieu', o.place || ''), line('Type', LABELS[o.type] || o.type || ''), line('Détails', o.details || ''),
+    line('Auteur', o.pseudo || 'invité'), line('Lieu', o.place || ''), line('Type', LABELS[o.type] || o.type || ''), line('Détails', o.details || ''),
     line('Date', o.dateTime ? new Date(o.dateTime).toLocaleString('fr-FR') : ''),
     el('p', {}, osm), ...(o.status === 'approved' && o.expiresAt && o.expiresAt.toDate && o.expiresAt.toDate() < new Date() ? [line('Visibilité', "retirée de la carte, visible dans la galerie « Photos plus anciennes »")] : []));
   const actions = el('div', {className:'actions'});
