@@ -7,8 +7,9 @@
 <title>Modération des observations</title>
 <style>
   body{margin:0;font-family:Arial,sans-serif;background:#1e1e1e;color:#eee}
-  header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:#2b2b2b}
+  header{display:flex;align-items:center;padding:14px 20px;background:#2b2b2b;gap:10px}
   header h1{margin:0;font-size:20px;color:#ffcc00}
+  button,select,input{font:inherit}
   button{cursor:pointer;border:none;border-radius:8px;padding:9px 14px;font-weight:bold;color:#fff;background:#555}
   .ok{background:#2e9e4f}.ko{background:#d33}.del{background:#444}
   #login{max-width:320px;margin:80px auto;background:#2b2b2b;padding:24px;border-radius:12px}
@@ -16,17 +17,36 @@
   #login button{width:100%;background:#ff4d4d}
   #err{color:#ff8080;font-size:13px}
   #app{display:none}
-  nav{display:flex;gap:8px;padding:14px 20px}
-  nav button.active{background:#ffcc00;color:#222}
-  #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;padding:0 20px 30px}
+  .tabs{display:flex;gap:8px;padding:14px 20px 8px;flex-wrap:wrap}
+  .tabs button.active{background:#ffcc00;color:#222}
+  .main button{padding:11px 20px;font-size:15px}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:4px 20px 12px}
+  .toolbar select,.toolbar input{padding:9px 12px;border:none;border-radius:8px;background:#444;color:#fff;min-width:170px}
+  #uidchip{display:none;align-items:center;gap:8px;background:#3a3a3a;padding:6px 6px 6px 12px;border-radius:20px;font-size:14px}
+  #uidchip button{padding:4px 9px;border-radius:50%}
+  details{margin:0 20px 14px;background:#252525;border-radius:12px;overflow:hidden}
+  summary{padding:14px 16px;cursor:pointer;font-weight:bold;font-size:16px;text-transform:capitalize;list-style:none;display:flex;align-items:center;gap:10px}
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:"\25B8";color:#ffcc00}details[open] summary::before{content:"\25BE"}
+  .badge{background:#ffcc00;color:#222;border-radius:12px;padding:1px 9px;font-size:12px}
+  .dh{margin:6px 16px 10px;font-size:14px;color:#ffcc00;text-transform:capitalize;display:flex;gap:8px;align-items:center}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;padding:0 16px 16px}
   .card{background:#2b2b2b;border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
   .card img{width:100%;height:200px;object-fit:cover;cursor:zoom-in;background:#111}
+  .nophoto{height:200px;display:grid;place-items:center;background:#111;color:#888;font-size:14px}
   .body{padding:12px;font-size:14px;flex:1}
   .body p{margin:5px 0}
   .body a{color:#ffcc00}
-  .actions{display:flex;gap:8px;padding:0 12px 12px}
-  .actions button{flex:1}
-  #empty{padding:30px 20px;color:#999}
+  .actions{display:flex;gap:8px;padding:0 12px 12px;flex-wrap:wrap}
+  .actions button{flex:1;min-width:90px}
+  .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;padding:0 20px 30px}
+  .pcard{background:#2b2b2b;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .prow{display:flex;gap:12px;align-items:center}
+  .pav{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#444;display:grid;place-items:center;font-size:26px;font-weight:bold;flex:none}
+  .muted{opacity:.6;font-size:12px;word-break:break-all}
+  .pcard .actions{padding:0}
+  .empty{padding:20px;color:#999}
+  #more{display:none;margin:0 20px 30px;background:#444}
   #zoom{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:10}
   #zoom img{max-width:95vw;max-height:95vh}
 </style>
@@ -41,16 +61,32 @@
 </div>
 
 <div id="app">
-  <header><h1>Modération météo</h1><button id="logout">Déconnexion</button></header>
-  <nav id="tabs"></nav>
-  <div id="list"></div>
-  <div id="empty"></div>
+  <header><h1>Modération météo</h1><span id="who" style="margin-left:auto;opacity:.75;font-size:13px"></span><button id="logout">Déconnexion</button></header>
+  <div class="tabs main" id="main-tabs"></div>
+
+  <section id="sec-obs">
+    <div class="tabs" id="tabs"></div>
+    <div class="toolbar">
+      <select id="sel-month"></select>
+      <input id="q" type="search" placeholder="Rechercher (pseudo, lieu, texte…)">
+      <span id="uidchip"><span id="uidchip-t"></span><button id="uidchip-x" title="Retirer le filtre">&times;</button></span>
+    </div>
+    <div id="list"></div>
+    <button id="more">Charger 150 observations plus anciennes</button>
+    <div class="empty" id="empty"></div>
+  </section>
+
+  <section id="sec-prof" style="display:none">
+    <div class="toolbar"><input id="pq" type="search" placeholder="Rechercher un profil (pseudo, ville…)"><button id="prefresh">Actualiser</button><span id="pcount" class="muted"></span></div>
+    <div class="pgrid" id="plist"></div>
+    <div class="empty" id="pempty"></div>
+  </section>
 </div>
 <div id="zoom"><img alt=""></div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getFirestore, collection, onSnapshot, query, orderBy, doc, updateDoc, deleteDoc, serverTimestamp, Timestamp, limit } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { getFirestore, collection, onSnapshot, getDocs, query, orderBy, limit, doc, updateDoc, deleteDoc, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
 const app = initializeApp({
@@ -63,11 +99,23 @@ const app = initializeApp({
 });
 const db = getFirestore(app), auth = getAuth(app);
 const $ = id => document.getElementById(id);
-// durée d'affichage sur la carte : 12 h avec photo, 5 h sans photo (voir setStatus)
-const TABS = {approved:'Publiées', rejected:'Masquées', pending:'En attente'};
 const LABELS={lever:'Lever de soleil',coucher:'Coucher de soleil',hiver:"Paysage d'hiver",givre:'Givre, gelée',ciel:'Ciel & nuages',divers:'Divers',orage:'Orage',orageFort:'Orage fort',grele:'Grêle',greleIntense:'Grêle intense',tornade:'Tornade / trombe',pluie:'Pluie',pluieIntense:'Pluie forte',inondation:'Inondation',neige:'Neige',neigeIntense:'Neige forte',verglas:'Verglas',ventFaible:'Vent modéré',ventFort:'Vent fort',brouillard:'Brouillard',brouillardGivrant:'Brouillard givrant',degats:'Dégâts'};
-let tab = 'approved', items = [], unsub = null;
+const TABS = {approved:'Publiées', rejected:'Masquées', pending:'En attente'};
+let main='obs', tab='approved', items=[], lim=150, month='all', q='', uidFilter='', uidName='', unsub=null, profiles=[], profLoaded=false;
+const openM = new Set();
 
+/* ---------- utilitaires ---------- */
+const safe = s => typeof s==='string' && s.length<1200000 && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(s) ? s : '';
+const created = o => (o.createdAt && o.createdAt.toDate) ? o.createdAt.toDate() : new Date();
+const pad = n => String(n).padStart(2,'0');
+const mk = o => { const d=created(o); return d.getFullYear()+'-'+pad(d.getMonth()+1); };
+const dk = o => mk(o)+'-'+pad(created(o).getDate());
+const monthLabel = k => { const [y,m]=k.split('-'); return new Date(+y,+m-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'}); };
+const dayLabel = k => { const [y,m,d]=k.split('-'); return new Date(+y,+m-1,+d).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}); };
+function el(tag, props={}, ...kids){ const e=Object.assign(document.createElement(tag),props); kids.forEach(k=>e.append(k)); return e; }
+const line = (label,value) => el('p',{},el('strong',{textContent:label+' : '}),value);
+
+/* ---------- connexion ---------- */
 $('login-btn').onclick = async () => {
   $('err').textContent = '';
   try { await signInWithEmailAndPassword(auth, $('email').value, $('pwd').value); }
@@ -78,58 +126,151 @@ $('logout').onclick = () => signOut(auth);
 onAuthStateChanged(auth, user => {
   $('login').style.display = user ? 'none' : 'block';
   $('app').style.display = user ? 'block' : 'none';
+  $('who').textContent = user ? user.email : '';
   if (unsub) { unsub(); unsub = null; }
+  items = []; profiles = []; profLoaded = false;
   if (!user) return;
-  unsub = onSnapshot(query(collection(db,'observations'), orderBy('createdAt','desc'), limit(150)),
-    snap => { items = snap.docs.map(d => ({id:d.id, ...d.data()})); render(); },
-    err => { console.error(err); $('empty').textContent = "Accès refusé : ce compte n'est pas administrateur."; });
+  window.__user = user;
+  renderMain(); subscribe();
 });
 
-function render(){
-  const count = s => items.filter(i => i.status === s).length;
-  $('tabs').innerHTML = '';
-  for (const [k,l] of Object.entries(TABS)) {
-    if (k === 'pending' && !count(k) && tab !== 'pending') continue;
-    const b = document.createElement('button');
-    b.textContent = `${l} (${count(k)})`;
-    if (k === tab) b.className = 'active';
-    b.onclick = () => { tab = k; render(); };
-    $('tabs').appendChild(b);
-  }
-  const list = $('list'); list.innerHTML = '';
-  const shown = items.filter(i => i.status === tab);
-  $('empty').textContent = shown.length ? '' : 'Aucune observation dans cette catégorie.';
-  shown.forEach(o => list.appendChild(card(o)));
+function subscribe(){
+  if (unsub) unsub();
+  unsub = onSnapshot(query(collection(db,'observations'), orderBy('createdAt','desc'), limit(lim)),
+    snap => { items = snap.docs.map(d => ({id:d.id, ...d.data()})); render(); },
+    err => { console.error(err); $('list').textContent='';
+      $('empty').textContent = err.code === 'permission-denied'
+        ? `Accès refusé pour le compte « ${window.__user.email} » (UID : ${window.__user.uid}). Les règles Firestore ne reconnaissent pas ce compte comme administrateur : vérifiez l'adresse e-mail (ou l'UID) saisie dans les règles, puis cliquez sur Publier.`
+        : `Erreur de chargement (${err.code || err.message}).`; });
 }
 
-function el(tag, props = {}, ...kids){
-  const e = Object.assign(document.createElement(tag), props);
-  kids.forEach(k => e.append(k));
-  return e;
+/* ---------- navigation principale ---------- */
+function renderMain(){
+  const t = $('main-tabs'); t.textContent = '';
+  [['obs','Observations'],['prof', 'Profils' + (profLoaded ? ` (${profiles.length})` : '')]].forEach(([k,l]) =>
+    t.appendChild(el('button',{textContent:l,className:k===main?'active':'',onclick:()=>setMain(k)})));
+  $('sec-obs').style.display = main==='obs' ? 'block' : 'none';
+  $('sec-prof').style.display = main==='prof' ? 'block' : 'none';
 }
-function line(label, value){ return el('p', {}, el('strong',{textContent:label+' : '}), value); }
+function setMain(m){ main = m; renderMain(); if (m==='prof' && !profLoaded) loadProfiles(); render(); }
+function render(){ if (main==='obs') renderObs(); else renderProfiles(); }
+
+/* ---------- observations, classées par mois puis par jour ---------- */
+function filtered(){
+  const qq = q.toLowerCase();
+  return items.filter(o => o.status===tab && (month==='all' || mk(o)===month) && (!uidFilter || o.uid===uidFilter)
+    && (!qq || [o.pseudo,o.place,o.details,LABELS[o.type]].join(' ').toLowerCase().includes(qq)));
+}
+function renderObs(){
+  const count = s => items.filter(i => i.status===s).length;
+  const tabs = $('tabs'); tabs.textContent = '';
+  for (const [k,l] of Object.entries(TABS)) {
+    if (k==='pending' && !count(k) && tab!=='pending') continue;
+    tabs.appendChild(el('button',{textContent:`${l} (${count(k)})`,className:k===tab?'active':'',onclick:()=>{tab=k;renderObs();}}));
+  }
+  const inTab = items.filter(i => i.status===tab), months = [...new Set(inTab.map(mk))];
+  if (month!=='all' && !months.includes(month)) month='all';
+  const sel = $('sel-month'); sel.textContent = '';
+  sel.appendChild(new Option(`Tous les mois (${inTab.length})`,'all'));
+  months.forEach(m => sel.appendChild(new Option(`${monthLabel(m)} (${inTab.filter(o=>mk(o)===m).length})`, m)));
+  sel.value = month;
+  $('uidchip').style.display = uidFilter ? 'inline-flex' : 'none'; $('uidchip-t').textContent = 'Observations de ' + uidName;
+
+  const list = filtered().sort((a,b) => created(b)-created(a));
+  const root = $('list'); root.textContent = '';
+  $('empty').textContent = list.length ? '' : 'Aucune observation dans cette sélection.';
+  $('more').style.display = items.length >= lim ? 'block' : 'none';
+
+  const groups = new Map();
+  for (const o of list) { const m=mk(o), d=dk(o); if(!groups.has(m))groups.set(m,new Map()); const dm=groups.get(m); if(!dm.has(d))dm.set(d,[]); dm.get(d).push(o); }
+  if (!openM.size && groups.size) openM.add([...groups.keys()][0]);
+  for (const [m,days] of groups) {
+    const total = [...days.values()].reduce((n,a)=>n+a.length,0);
+    const det = el('details'); det.open = openM.has(m) || month!=='all' || !!q || !!uidFilter;
+    det.addEventListener('toggle', () => det.open ? openM.add(m) : openM.delete(m));
+    det.appendChild(el('summary',{},monthLabel(m),el('span',{className:'badge',textContent:total})));
+    for (const [d,arr] of days) {
+      det.appendChild(el('div',{className:'dh'},dayLabel(d),el('span',{className:'badge',textContent:arr.length})));
+      const grid = el('div',{className:'grid'}); arr.forEach(o => grid.appendChild(card(o))); det.appendChild(grid);
+    }
+    root.appendChild(det);
+  }
+}
+$('sel-month').onchange = e => { month = e.target.value; renderObs(); };
+$('q').oninput = e => { q = e.target.value.trim(); renderObs(); };
+$('uidchip-x').onclick = () => { uidFilter=''; uidName=''; renderObs(); };
+$('more').onclick = () => { lim += 150; subscribe(); };
 
 function card(o){
-  const img = o.imageData ? el('img', {src:o.imageData, alt:'Photo'}) : el('div', {textContent:'Observation sans photo', style:'height:200px;display:grid;place-items:center;background:#111;color:#888;font-size:14px'});
-  img.onclick = () => { if (!o.imageData) return; $('zoom').querySelector('img').src = img.src; $('zoom').style.display = 'flex'; };
-  const osm = el('a', {href:`https://www.openstreetmap.org/?mlat=${o.lat}&mlon=${o.lng}#map=12/${o.lat}/${o.lng}`, target:'_blank', rel:'noopener', textContent:'Voir sur la carte'});
-  const body = el('div', {className:'body'},
-    line('Auteur', o.pseudo || 'invité'), line('Lieu', o.place || ''), line('Type', LABELS[o.type] || o.type || ''), line('Détails', o.details || ''),
-    line('Date', o.dateTime ? new Date(o.dateTime).toLocaleString('fr-FR') : ''),
-    el('p', {}, osm), ...(o.status === 'approved' && o.expiresAt && o.expiresAt.toDate && o.expiresAt.toDate() < new Date() ? [line('Visibilité', "retirée de la carte, visible dans la galerie « Photos plus anciennes »")] : []));
-  const actions = el('div', {className:'actions'});
-  if (o.status !== 'approved') actions.append(el('button', {className:'ok', textContent: o.status === 'rejected' ? 'Republier' : 'Accepter', onclick:() => setStatus(o.id,'approved')}));
-  if (o.status !== 'rejected') actions.append(el('button', {className:'ko', textContent: o.status === 'approved' ? 'Masquer' : 'Refuser', onclick:() => setStatus(o.id,'rejected')}));
-  actions.append(el('button', {className:'del', textContent:'🗑', title:'Supprimer définitivement', onclick:() => { if (confirm('Supprimer définitivement ?')) deleteDoc(doc(db,'observations',o.id)); }}));
-  return el('div', {className:'card'}, img, body, actions);
+  const img = safe(o.imageData) ? el('img',{src:o.imageData,alt:'Photo'}) : el('div',{className:'nophoto',textContent:'Observation sans photo'});
+  img.onclick = () => { if (!safe(o.imageData)) return; $('zoom').querySelector('img').src = o.imageData; $('zoom').style.display='flex'; };
+  const osm = el('a',{href:`https://www.openstreetmap.org/?mlat=${o.lat}&mlon=${o.lng}#map=12/${o.lat}/${o.lng}`,target:'_blank',rel:'noopener',textContent:'Voir sur la carte'});
+  const expired = o.status==='approved' && o.expiresAt && o.expiresAt.toDate && o.expiresAt.toDate() < new Date();
+  const author = o.pseudo ? el('a',{href:'#',textContent:o.pseudo,onclick:ev=>{ev.preventDefault();showUser(o.uid,o.pseudo);}}) : 'invité';
+  const body = el('div',{className:'body'},
+    line('Auteur', author), line('Lieu', o.place||''), line('Type', LABELS[o.type]||o.type||''), line('Détails', o.details||''),
+    line('Observée', o.dateTime ? new Date(o.dateTime).toLocaleString('fr-FR') : ''),
+    line('Publiée', created(o).toLocaleString('fr-FR')),
+    ...(expired ? [line('Visibilité',"retirée de la carte, visible dans la galerie « Photos plus anciennes »")] : []),
+    el('p',{},osm));
+  const actions = el('div',{className:'actions'});
+  if (o.status!=='approved') actions.append(el('button',{className:'ok',textContent:o.status==='rejected'?'Republier':'Accepter',onclick:()=>setStatus(o.id,'approved')}));
+  if (o.status!=='rejected') actions.append(el('button',{className:'ko',textContent:o.status==='approved'?'Masquer':'Refuser',onclick:()=>setStatus(o.id,'rejected')}));
+  actions.append(el('button',{className:'del',textContent:'Supprimer',title:'Supprimer définitivement',onclick:()=>{ if(confirm('Supprimer définitivement ?')) deleteDoc(doc(db,'observations',o.id)); }}));
+  return el('div',{className:'card'},img,body,actions);
 }
-
-function setStatus(id, status){
+function setStatus(id,status){
   const data = {status, reviewedAt: serverTimestamp()};
-  if (status === 'approved') { const o = items.find(i => i.id === id); data.expiresAt = Timestamp.fromDate(new Date(Date.now() + (o && o.imageData ? 12 : 5)*3600*1000)); }
+  if (status==='approved') { const o=items.find(i=>i.id===id); data.expiresAt = Timestamp.fromDate(new Date(Date.now()+(o&&o.imageData?12:5)*3600*1000)); }
   return updateDoc(doc(db,'observations',id), data);
 }
+function showUser(uid,pseudo){ if(!uid) return; uidFilter=uid; uidName=pseudo; month='all'; q=''; $('q').value=''; setMain('obs'); }
 
+/* ---------- profils ---------- */
+async function loadProfiles(){
+  $('pempty').textContent = 'Chargement…';
+  try {
+    const [ps,pr] = await Promise.all([getDocs(collection(db,'pseudos')), getDocs(collection(db,'profiles'))]);
+    const map = new Map();
+    ps.forEach(d => { const x=d.data(); map.set(x.uid,{uid:x.uid,pseudo:x.pseudo,key:d.id}); });
+    pr.forEach(d => { const x=d.data(); map.set(d.id,{...(map.get(d.id)||{uid:d.id}),...x,hasProfile:true}); });
+    profiles = [...map.values()].sort((a,b)=>String(a.pseudo).toLowerCase().localeCompare(String(b.pseudo).toLowerCase()));
+    profLoaded = true; renderMain(); renderProfiles();
+  } catch(e) {
+    console.error(e);
+    $('pempty').textContent = e.code==='permission-denied'
+      ? "Accès refusé : ajoutez « allow list: if isAdmin(); » aux règles des collections pseudos et profiles dans Firestore (voir les instructions), puis cliquez sur Actualiser."
+      : 'Erreur de chargement : ' + (e.code||e.message);
+  }
+}
+function renderProfiles(){
+  const qq = $('pq').value.trim().toLowerCase(), root = $('plist'); root.textContent = '';
+  const list = profiles.filter(p => !qq || [p.pseudo,p.city,p.bio].join(' ').toLowerCase().includes(qq));
+  $('pcount').textContent = profLoaded ? `${list.length} profil(s)` : '';
+  if (profLoaded) $('pempty').textContent = list.length ? '' : 'Aucun profil.';
+  list.forEach(p => root.appendChild(pcard(p)));
+}
+function pcard(p){
+  const n = items.filter(o => o.uid===p.uid).length;
+  const av = safe(p.avatar) ? el('img',{className:'pav',src:p.avatar,alt:''}) : el('div',{className:'pav',textContent:(p.pseudo||'?')[0].toUpperCase()});
+  const info = el('div',{},el('b',{textContent:p.pseudo||'(sans pseudo)'}));
+  if (p.city) info.append(el('div',{textContent:p.city,style:'font-size:13px;opacity:.8'}));
+  info.append(el('div',{className:'muted',textContent:`${n} observation(s) chargée(s)` + (p.updatedAt&&p.updatedAt.toDate ? ` · profil mis à jour le ${p.updatedAt.toDate().toLocaleDateString('fr-FR')}` : '')}));
+  const actions = el('div',{className:'actions'},
+    el('button',{textContent:'Ses observations',onclick:()=>showUser(p.uid,p.pseudo)}));
+  const act = (label,cls,fn,msg) => actions.append(el('button',{className:cls,textContent:label,onclick:async()=>{
+    if (msg && !confirm(msg)) return;
+    try { await fn(); await loadProfiles(); } catch(e) { alert('Action refusée : '+(e.code||e.message)+'\nVérifiez les règles Firestore (voir les instructions).'); } }}));
+  if (p.hasProfile && safe(p.avatar)) act('Retirer la photo','ko',()=>updateDoc(doc(db,'profiles',p.uid),{avatar:''}),'Retirer la photo de profil de ce membre ?');
+  if (p.hasProfile && p.bio) act('Effacer la description','ko',()=>updateDoc(doc(db,'profiles',p.uid),{bio:''}),'Effacer la description de ce membre ?');
+  if (p.hasProfile) act('Supprimer le profil','del',()=>deleteDoc(doc(db,'profiles',p.uid)),'Supprimer le profil (photo, ville, description) ? Le pseudo et le compte restent.');
+  return el('div',{className:'pcard'},
+    el('div',{className:'prow'},av,info),
+    ...(p.bio ? [el('div',{textContent:p.bio,style:'font-size:14px'})] : []),
+    el('div',{className:'muted',textContent:'UID : '+p.uid}), actions);
+}
+$('pq').oninput = renderProfiles;
+$('prefresh').onclick = loadProfiles;
 $('zoom').onclick = () => $('zoom').style.display = 'none';
 </script>
 </body>
